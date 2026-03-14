@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم - مهرجان ألعاب الأدب</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/firebase@8.10.1/firebase-app.js"></script>
+    <script src="https://unpkg.com/firebase@8.10.1/firebase-database.js"></script>
+    <style>
+        :root {
+            --teal: #1a9397;
+            --teal-dark: #127a7e;
+            --burgundy: #a11f2a;
+            --gold: #c6922a;
+            --bg: #f0f8f8;
+        }
+        * { box-sizing:border-box; font-family:'Tajawal',sans-serif; margin:0; padding:0; }
+        body { background: linear-gradient(135deg,#e8f5f5,#fdf6ec); min-height:100vh; padding:20px; }
+
+        .header {
+            background: linear-gradient(135deg, var(--teal), var(--burgundy));
+            border-radius: 20px;
+            padding: 24px;
+            color: white;
+            text-align: center;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 25px rgba(26,147,151,0.3);
+        }
+        .header img { width: 120px; border-radius: 12px; margin-bottom: 10px; }
+        .header h1 { font-size: 1.8rem; font-weight: 900; margin-bottom: 4px; }
+        .header p { opacity: 0.85; font-size: 0.9rem; }
+
+        .date-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+        .date-tab {
+            background: white;
+            border: 2px solid #e0f0f0;
+            border-radius: 50px;
+            padding: 8px 18px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: 0.2s;
+            color: #555;
+        }
+        .date-tab.active {
+            background: var(--teal);
+            border-color: var(--teal);
+            color: white;
+            box-shadow: 0 4px 12px rgba(26,147,151,0.3);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        @media(min-width:600px){ .stats-grid { grid-template-columns: repeat(4, 1fr); } }
+        .stat-card {
+            background: white;
+            border-radius: 16px;
+            padding: 16px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+            border-top: 4px solid var(--teal);
+        }
+        .stat-card.gold { border-top-color: var(--gold); }
+        .stat-card.burgundy { border-top-color: var(--burgundy); }
+        .stat-card.purple { border-top-color: #7c3aed; }
+        .stat-icon { font-size: 1.8rem; margin-bottom: 6px; }
+        .stat-num { font-size: 2rem; font-weight: 900; color: var(--teal); }
+        .stat-card.gold .stat-num { color: var(--gold); }
+        .stat-card.burgundy .stat-num { color: var(--burgundy); }
+        .stat-card.purple .stat-num { color: #7c3aed; }
+        .stat-label { font-size: 0.78rem; color: #888; font-weight: bold; margin-top: 2px; }
+
+        .section {
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+        }
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 900;
+            color: var(--teal-dark);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 2px solid #f0fdfd;
+            padding-bottom: 10px;
+        }
+
+        /* قائمة المتصدرين */
+        .lb-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 8px;
+            border-radius: 12px;
+            margin-bottom: 6px;
+            transition: 0.2s;
+        }
+        .lb-item:hover { background: #f8fdfd; }
+        .lb-item.top1 { background: linear-gradient(135deg,#fff9e6,#fff3d0); border: 1.5px solid var(--gold); }
+        .lb-item.top2 { background: linear-gradient(135deg,#f5f5f5,#ebebeb); border: 1.5px solid #aaa; }
+        .lb-item.top3 { background: linear-gradient(135deg,#fdf0e8,#f5e0d0); border: 1.5px solid #c6824a; }
+        .lb-rank {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            background: #f0f0f0;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 0.9rem; flex-shrink: 0;
+            color: #555;
+        }
+        .lb-item.top1 .lb-rank { background: var(--gold); color: white; }
+        .lb-item.top2 .lb-rank { background: #999; color: white; }
+        .lb-item.top3 .lb-rank { background: #c6824a; color: white; }
+        .lb-name { flex: 1; font-weight: bold; font-size: 0.95rem; }
+        .lb-score {
+            font-weight: 900;
+            color: var(--teal);
+            font-size: 1rem;
+        }
+        .lb-time { font-size: 0.72rem; color: #aaa; }
+
+        /* جدول اللاعبين */
+        .players-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+        .players-table th {
+            background: #f0fdfd;
+            color: var(--teal-dark);
+            padding: 10px 8px;
+            text-align: right;
+            font-weight: 900;
+            border-bottom: 2px solid #e0f0f0;
+        }
+        .players-table td {
+            padding: 9px 8px;
+            border-bottom: 1px solid #f0f0f0;
+            color: #444;
+        }
+        .players-table tr:hover td { background: #f8fdfd; }
+        .players-table tr:last-child td { border-bottom: none; }
+
+        /* مخطط الأداء */
+        .chart-wrap {
+            position: relative;
+            height: 160px;
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            padding-top: 20px;
+        }
+        .bar-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            height: 100%;
+            justify-content: flex-end;
+        }
+        .bar {
+            width: 100%;
+            background: linear-gradient(to top, var(--teal), #2ec4b6);
+            border-radius: 6px 6px 0 0;
+            transition: height 0.8s ease;
+            min-height: 4px;
+            position: relative;
+        }
+        .bar-val {
+            position: absolute;
+            top: -20px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.65rem;
+            font-weight: bold;
+            color: var(--teal-dark);
+        }
+        .bar-label {
+            font-size: 0.65rem;
+            color: #888;
+            text-align: center;
+            margin-top: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        .loading-state {
+            text-align: center;
+            padding: 40px;
+            color: #aaa;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #e0f0f0;
+            border-top-color: var(--teal);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 12px;
+        }
+        @keyframes spin { to{transform:rotate(360deg)} }
+
+        .empty-state {
+            text-align: center;
+            padding: 30px;
+            color: #bbb;
+            font-size: 0.9rem;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 0.72rem;
+            font-weight: bold;
+        }
+        .badge-win { background: #e8f8f0; color: #1a7a4a; }
+        .badge-lose { background: #fdf0f0; color: #a11f2a; }
+
+        .refresh-btn {
+            background: var(--teal);
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 50px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: 0.2s;
+        }
+        .refresh-btn:hover { background: var(--teal-dark); }
+
+        .live-dot {
+            width: 8px; height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+            display: inline-block;
+            animation: livePulse 1.5s ease-in-out infinite;
+        }
+        @keyframes livePulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <img src="https://ibharbooks.com/cdn/shop/collections/markez-adab.png?v=1738877582&width=1024" alt="أدب">
+    <h1>🏆 لوحة تحكم اللعبة</h1>
+    <p>مهرجان ألعاب مركز الأدب العربي &nbsp;•&nbsp; <span class="live-dot"></span> مباشر</p>
+</div>
+
+<!-- إحصائيات عامة -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon">👥</div>
+        <div class="stat-num" id="total-players">-</div>
+        <div class="stat-label">لاعب اليوم</div>
+    </div>
+    <div class="stat-card gold">
+        <div class="stat-icon">🏆</div>
+        <div class="stat-num" id="top-score">-</div>
+        <div class="stat-label">أعلى نقطة</div>
+    </div>
+    <div class="stat-card burgundy">
+        <div class="stat-icon">⚡</div>
+        <div class="stat-num" id="avg-score">-</div>
+        <div class="stat-label">متوسط النقاط</div>
+    </div>
+    <div class="stat-card purple">
+        <div class="stat-icon">📅</div>
+        <div class="stat-num" id="total-days">-</div>
+        <div class="stat-label">أيام نشاط</div>
+    </div>
+</div>
+
+<!-- تبويبات التاريخ -->
+<div class="date-tabs" id="date-tabs"></div>
+
+<!-- المتصدرون -->
+<div class="section">
+    <div class="section-title">
+        🥇 المتصدرون اليوم
+        <button class="refresh-btn" onclick="loadData()" style="margin-right:auto;font-size:0.75rem;padding:5px 14px;">🔄 تحديث</button>
+    </div>
+    <div id="leaderboard-content">
+        <div class="loading-state"><div class="spinner"></div><p>جاري التحميل...</p></div>
+    </div>
+</div>
+
+<!-- مخطط أعلى اللاعبين -->
+<div class="section">
+    <div class="section-title">📊 مقارنة أعلى اللاعبين</div>
+    <div class="chart-wrap" id="chart-wrap">
+        <div class="loading-state" style="width:100%"><div class="spinner"></div></div>
+    </div>
+</div>
+
+<!-- جدول كل اللاعبين -->
+<div class="section">
+    <div class="section-title">📋 جميع اللاعبين</div>
+    <div style="overflow-x:auto;">
+        <table class="players-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>الاسم</th>
+                    <th>النقاط</th>
+                    <th>الوقت</th>
+                </tr>
+            </thead>
+            <tbody id="players-tbody">
+                <tr><td colspan="4"><div class="loading-state"><div class="spinner"></div></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- إحصائيات كل الأيام -->
+<div class="section">
+    <div class="section-title">📈 إحصائيات كل الأيام</div>
+    <div id="all-days-content">
+        <div class="loading-state"><div class="spinner"></div></div>
+    </div>
+</div>
+
+<script>
+// Firebase
+var firebaseConfig = {
+    apiKey: "AIzaSyBcTfWBMS-smnVRl3Nd4MpE044iGiKrLFU",
+    authDomain: "adab-game.firebaseapp.com",
+    databaseURL: "https://adab-game-default-rtdb.firebaseio.com",
+    projectId: "adab-game",
+    storageBucket: "adab-game.firebasestorage.app",
+    messagingSenderId: "36956959518",
+    appId: "1:36956959518:web:918430202cbf5629ca0f0f"
+};
+
+var db;
+try {
+    if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+} catch(e) { console.error(e); }
+
+var selectedDay = getTodayKey();
+var allData = {};
+
+function getTodayKey(){
+    var d = new Date();
+    return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+}
+
+function formatTime(ts){
+    if(!ts) return '-';
+    var d = new Date(ts);
+    return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0');
+}
+
+function formatDate(key){
+    var parts = key.split('-');
+    if(parts.length !== 3) return key;
+    var months = ['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    return parts[2]+' '+months[parseInt(parts[1])];
+}
+
+function loadData(){
+    if(!db){ showError(); return; }
+
+    db.ref('leaderboard').once('value').then(function(snap){
+        allData = {};
+        snap.forEach(function(daySnap){
+            var dayKey = daySnap.key;
+            allData[dayKey] = [];
+            daySnap.forEach(function(playerSnap){
+                allData[dayKey].push(playerSnap.val());
+            });
+            allData[dayKey].sort(function(a,b){return b.score-a.score;});
+        });
+
+        buildDateTabs();
+        updateStats();
+        renderDay(selectedDay);
+        renderAllDays();
+    }).catch(function(){ showError(); });
+}
+
+function buildDateTabs(){
+    var days = Object.keys(allData).sort(function(a,b){
+        return b.localeCompare(a);
+    });
+    var tabs = document.getElementById('date-tabs');
+    tabs.innerHTML = '';
+    days.forEach(function(day){
+        var btn = document.createElement('button');
+        btn.className = 'date-tab' + (day===selectedDay?' active':'');
+        btn.innerText = (day===getTodayKey()?'اليوم 📅':formatDate(day));
+        btn.onclick = function(){
+            selectedDay = day;
+            document.querySelectorAll('.date-tab').forEach(function(t){t.classList.remove('active');});
+            btn.classList.add('active');
+            renderDay(day);
+        };
+        tabs.appendChild(btn);
+    });
+}
+
+function updateStats(){
+    // إجمالي اللاعبين اليوم
+    var todayPlayers = allData[getTodayKey()] || [];
+    document.getElementById('total-players').innerText = todayPlayers.length;
+
+    // أعلى نقطة اليوم
+    var topScore = todayPlayers.length > 0 ? todayPlayers[0].score : 0;
+    document.getElementById('top-score').innerText = topScore;
+
+    // متوسط النقاط اليوم
+    var avg = 0;
+    if(todayPlayers.length > 0){
+        var sum = todayPlayers.reduce(function(a,b){return a+b.score;},0);
+        avg = Math.round(sum/todayPlayers.length);
+    }
+    document.getElementById('avg-score').innerText = avg;
+
+    // عدد أيام النشاط
+    document.getElementById('total-days').innerText = Object.keys(allData).length;
+}
+
+function renderDay(dayKey){
+    var players = allData[dayKey] || [];
+
+    // المتصدرون
+    var lbDiv = document.getElementById('leaderboard-content');
+    if(players.length===0){
+        lbDiv.innerHTML = '<div class="empty-state">🎮 لا يوجد لاعبون في هذا اليوم</div>';
+    } else {
+        var html = '';
+        players.forEach(function(p,i){
+            var cls = i===0?'top1':i===1?'top2':i===2?'top3':'';
+            var emoji = i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1);
+            html += '<div class="lb-item '+cls+'">';
+            html += '<div class="lb-rank">'+emoji+'</div>';
+            html += '<div class="lb-name">'+p.name+'</div>';
+            html += '<div style="text-align:left">';
+            html += '<div class="lb-score">'+p.score+'⚡</div>';
+            html += '<div class="lb-time">'+formatTime(p.time)+'</div>';
+            html += '</div></div>';
+        });
+        lbDiv.innerHTML = html;
+    }
+
+    // المخطط
+    renderChart(players.slice(0,8));
+
+    // الجدول
+    var tbody = document.getElementById('players-tbody');
+    if(players.length===0){
+        tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state">لا يوجد بيانات</div></td></tr>';
+    } else {
+        var rows = '';
+        players.forEach(function(p,i){
+            rows += '<tr>';
+            rows += '<td><strong>'+(i+1)+'</strong></td>';
+            rows += '<td>'+p.name+'</td>';
+            rows += '<td><strong style="color:var(--teal)">'+p.score+'⚡</strong></td>';
+            rows += '<td style="color:#888">'+formatTime(p.time)+'</td>';
+            rows += '</tr>';
+        });
+        tbody.innerHTML = rows;
+    }
+}
+
+function renderChart(players){
+    var wrap = document.getElementById('chart-wrap');
+    if(players.length===0){
+        wrap.innerHTML = '<div class="empty-state" style="width:100%">لا يوجد بيانات</div>';
+        return;
+    }
+    var maxScore = players[0].score || 1;
+    var html = '';
+    players.forEach(function(p){
+        var pct = Math.max(4, Math.round((p.score/maxScore)*140));
+        html += '<div class="bar-col">';
+        html += '<div class="bar" style="height:'+pct+'px">';
+        html += '<div class="bar-val">'+p.score+'</div>';
+        html += '</div>';
+        html += '<div class="bar-label">'+p.name+'</div>';
+        html += '</div>';
+    });
+    wrap.innerHTML = html;
+}
+
+function renderAllDays(){
+    var days = Object.keys(allData).sort(function(a,b){return b.localeCompare(a);});
+    var div = document.getElementById('all-days-content');
+    if(days.length===0){
+        div.innerHTML = '<div class="empty-state">لا يوجد بيانات بعد</div>';
+        return;
+    }
+    var html = '<div style="overflow-x:auto"><table class="players-table"><thead><tr>';
+    html += '<th>التاريخ</th><th>اللاعبون</th><th>أعلى نقطة</th><th>المتصدر</th><th>المتوسط</th>';
+    html += '</tr></thead><tbody>';
+    days.forEach(function(day){
+        var players = allData[day];
+        var topPlayer = players[0] || {};
+        var sum = players.reduce(function(a,b){return a+b.score;},0);
+        var avg = players.length>0?Math.round(sum/players.length):0;
+        var isToday = day===getTodayKey();
+        html += '<tr>';
+        html += '<td><strong>'+(isToday?'🟢 اليوم':formatDate(day))+'</strong></td>';
+        html += '<td>'+players.length+' لاعب</td>';
+        html += '<td><strong style="color:var(--gold)">'+( topPlayer.score||0)+'⚡</strong></td>';
+        html += '<td>'+(topPlayer.name||'-')+'</td>';
+        html += '<td>'+avg+'⚡</td>';
+        html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+    div.innerHTML = html;
+}
+
+function showError(){
+    var msg = '<div class="empty-state">❌ تعذر الاتصال بقاعدة البيانات</div>';
+    document.getElementById('leaderboard-content').innerHTML = msg;
+    document.getElementById('players-tbody').innerHTML = '<tr><td colspan="4">'+msg+'</td></tr>';
+}
+
+// تحديث تلقائي كل 30 ثانية
+loadData();
+setInterval(loadData, 30000);
+</script>
+</body>
+</html>
